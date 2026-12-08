@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#080f1c" />
+  <meta name="description" content="Read-only industrial OT telemetry dashboard for Siemens S7-1200 PLC monitoring via Node-RED WebSockets, featuring live conveyor visualization, signal tower status, downtime analytics, and an interactive demo mode." />
+  <title>OT Monitor · Siemens S7-1200 Live Telemetry Dashboard</title>
+  <style>
+    :root { color-scheme:dark; --bg:#070e19; --panel:#111d2e; --panel2:#132238; --line:#263b53; --text:#eef6ff; --muted:#91a9c3; --mint:#45f5c4; --orange:#ffa95a; --red:#ff5f78; --yellow:#ffcd64; --blue:#72abff; }
+    *{box-sizing:border-box} html{scroll-behavior:smooth}
+    body{margin:0;min-height:100vh;background:radial-gradient(ellipse 80% 45% at 70% -10%,#163654 0%,transparent 75%),radial-gradient(ellipse 60% 42% at -20% 110%,#16303a 0%,transparent 80%),var(--bg);color:var(--text);font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:14px}
+    body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.22;background-image:linear-gradient(#203449 1px,transparent 1px),linear-gradient(90deg,#203449 1px,transparent 1px);background-size:52px 52px;mask-image:linear-gradient(180deg,#000,transparent 78%)}
+    button,input{font:inherit}button{cursor:pointer}
+    button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
+    .skip-link{position:absolute;left:-9999px;top:10px;background:var(--mint);color:#07191f;padding:10px 14px;border-radius:8px;font-weight:750;text-decoration:none;z-index:100}.skip-link:focus{left:16px}
+    .app{max-width:1640px;margin:auto;padding:30px 36px 44px;position:relative;z-index:1}
+    .topbar{display:flex;align-items:center;justify-content:space-between;gap:18px;padding-bottom:24px;border-bottom:1px solid #26384c}
+    .brand{display:flex;gap:13px;align-items:center}.emblem{width:45px;height:45px;display:grid;place-items:center;background:linear-gradient(145deg,#36dec0,#297fa2);border-radius:13px;box-shadow:0 5px 26px #10cdb633;color:#08141c;font-size:25px;font-weight:900;transform:rotate(-4deg)}
+    .brand strong{display:block;letter-spacing:.2em;font-size:12px}.brand small{display:block;color:var(--muted);font-size:11px;margin-top:5px;letter-spacing:.14em}
+    .topright{display:flex;gap:13px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+    .status-pill,.top-chip{border:1px solid var(--line);padding:9px 12px;border-radius:9px;background:#111e2dd9;font-size:12px;color:#aec3d8;display:flex;align-items:center;gap:8px;white-space:nowrap}
+    .status-pill b{color:#ffcb87}.status-pill.connected b{color:var(--mint)}.status-pill.demo b{color:var(--blue)}
+    .dot{width:7px;height:7px;border-radius:50%;background:#ff9d65;box-shadow:0 0 12px #ff9d65}.connected .dot{background:var(--mint);box-shadow:0 0 12px var(--mint)}.demo .dot{background:var(--blue);box-shadow:0 0 12px var(--blue)}
+    .dashboard-heading{margin:31px 0 23px;display:flex;justify-content:space-between;align-items:flex-end;gap:20px}
+    .eyebrow{color:var(--mint);font-size:11px;font-weight:800;letter-spacing:.24em;text-transform:uppercase;margin-bottom:9px}
+    h1{font-size:clamp(30px,3.5vw,48px);font-weight:740;margin:0;letter-spacing:-.048em;line-height:1.1}h1 span{color:#77b9cb}
+    .subhead{font-size:13px;color:var(--muted);margin-top:12px}
+    .section-note{font-size:12px;color:var(--muted);white-space:nowrap;margin-bottom:4px}.section-note strong{color:#d1e5f7;font-weight:600}
+    .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:17px}
+    .card{background:linear-gradient(140deg,#152438eb,#0e1a2bf5);border:1px solid #294058;border-radius:17px;box-shadow:0 17px 42px #00000022;position:relative;overflow:hidden}
+    .metric{padding:21px 22px;min-height:134px}.metric:after{content:"";position:absolute;right:-35px;top:-40px;width:130px;height:130px;border:1px solid #41618030;border-radius:50%;box-shadow:0 0 0 17px #41618012,0 0 0 37px #41618009}
+    .metric-title{font-size:11px;color:#93abc2;letter-spacing:.15em;text-transform:uppercase;font-weight:700;display:flex;align-items:center;gap:8px}.metric-title:before{content:"";width:6px;height:6px;border:1px solid #5b8aa8;transform:rotate(45deg)}
+    .metric-value{font-size:29px;letter-spacing:-.04em;font-weight:770;margin-top:20px;line-height:1}.metric-value.good{color:var(--mint)}.metric-value.warn{color:var(--red)}.metric-value.neutral{color:#e5f1fa}.metric-caption{font-size:11px;color:#839eb7;margin-top:11px}
+    .main-grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(315px,.95fr);gap:17px}
+    .panel-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:22px 24px 0}
+    .panel-head h2{font-size:16px;margin:0;font-weight:720;letter-spacing:.01em}.overline{font-size:10px;color:#6fd8bf;letter-spacing:.2em;font-weight:750;margin-bottom:7px}
+    .small-label{font-size:10px;font-weight:800;letter-spacing:.13em;border-radius:5px;padding:6px 9px;color:#9fb9cf;background:#1b3044;border:1px solid #29465a}
+    .line-panel{min-height:515px}.stage{height:425px;position:relative;margin:15px 16px 20px;border:1px solid #264157;border-radius:13px;overflow:hidden;background:radial-gradient(ellipse 75% 50% at 46% 70%,#163c48a0,transparent),repeating-linear-gradient(0deg,transparent,transparent 47px,#1d385233 48px),linear-gradient(145deg,#0c1829,#142338)}
+    .stage::before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent 49.8%,#1b395b77 50%,transparent 50.2%);opacity:.36}
+    .stage-tag{position:absolute;left:20px;top:19px;display:flex;align-items:center;gap:8px;color:#cce4f4;font-size:10px;letter-spacing:.17em;font-weight:750;text-transform:uppercase}
+    .stage-tag:before{content:"";width:8px;height:8px;border:1px solid var(--mint);border-radius:2px}
+    .tower-unit{position:absolute;right:12%;top:40px;display:flex;flex-direction:column;align-items:center;z-index:3;filter:drop-shadow(0 18px 15px #0008)}
+    .tower-cap{height:9px;width:75px;border-radius:8px 8px 2px 2px;background:linear-gradient(90deg,#4c6275,#e2eaf1 45%,#526b83)}
+    .tower-body{border:4px solid #536e80;background:linear-gradient(90deg,#101c2b,#253747 53%,#101c2b);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:9px;box-shadow:inset 0 0 0 3px #101723,0 8px 20px #0007}
+    .lamp{width:51px;height:51px;border-radius:50%;border:4px solid #07111c;background:radial-gradient(circle at 36% 28%,#566474,#1d2632 45%,#0a111b 74%);box-shadow:inset 0 4px 13px #000e,0 1px 0 #879bad4d;position:relative;transition:all .15s ease}
+    .lamp:before{content:"";position:absolute;inset:3px;border-radius:50%;background:linear-gradient(130deg,#ffffff35,transparent 35%)}
+    .lamp.red.on{background:radial-gradient(circle at 42% 34%,#ffd9df,#ff4d68 48%,#9a1734 85%);box-shadow:0 0 28px #ff345d9c,0 0 60px #ff345d40,inset 0 -5px 12px #a61a32}
+    .lamp.yellow.on{background:radial-gradient(circle at 42% 34%,#fff6d2,#ffcb4c 48%,#c77719 85%);box-shadow:0 0 28px #ffc94eac,0 0 60px #ffc94e40,inset 0 -5px 12px #bc6414}
+    .lamp.green.on{background:radial-gradient(circle at 42% 34%,#d6fff6,#2cf4bc 48%,#087963 85%);box-shadow:0 0 28px #1cffb5ac,0 0 60px #1cffb540,inset 0 -5px 12px #066452}
+    .tower-post{height:31px;width:15px;background:linear-gradient(90deg,#33485c,#b8cad5 49%,#35495d)}.tower-base{height:9px;width:67px;border-radius:5px;background:#5e7589}
+    .tower-caption{margin-top:10px;background:#0b1725e9;border:1px solid #314b5d;border-radius:6px;padding:6px 10px;font-size:10px;letter-spacing:.1em;color:#a7c7d4;font-weight:750}
+    .stage-guide{position:absolute;left:23px;top:67px;color:#88a9be;font-size:12px;max-width:260px;line-height:1.6}
+    .stage-guide b{color:#e6f5fa;letter-spacing:.02em;font-size:14px;display:block;margin-bottom:4px}
+    .machine-visual{position:absolute;left:6%;right:7%;bottom:45px;height:144px;z-index:2}
+    .belt-shadow{position:absolute;bottom:9px;left:13%;right:0;height:22px;background:#01090f88;filter:blur(14px)}
+    .conveyor-top{position:absolute;left:7%;right:0;top:17px;height:62px;border:5px solid #405c6d;border-radius:23px 18px 21px 21px;transform:skewX(-6deg);overflow:hidden;background:linear-gradient(180deg,#162e37 0 7%,#234758 9% 14%,#162d34 15% 85%,#244955 86%);box-shadow:0 8px 12px #0008, inset 0 -8px 9px #091720}
+    .belt-surface{position:absolute;inset:9px 5px;background:repeating-linear-gradient(90deg,#395563 0 2px,#162e37 2px 31px,#274552 31px 33px);border-radius:18px;box-shadow:inset 0 7px 10px #0008}
+    .is-running .belt-surface{animation:belt-scroll .64s linear infinite}
+    @keyframes belt-scroll{to{background-position:33px 0}}
+    .belt-rail{position:absolute;left:5%;right:0;top:75px;height:19px;background:linear-gradient(#90a9b5,#4d6677 29%,#192b3b 72%,#4d6a7c);border-radius:5px;box-shadow:0 4px 8px #0008}
+    .roller{position:absolute;top:60px;width:23px;height:23px;background:radial-gradient(circle,#aec4cf 0 20%,#1b2c3c 25% 45%,#738c9a 49% 60%,#13222d 65%);border:1px solid #b3c8d0;border-radius:50%;z-index:2}
+    .roller.r1{left:8%}.roller.r2{left:35%}.roller.r3{left:66%}.roller.r4{right:1%}.is-running .roller{animation:spin .65s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+    .support{position:absolute;top:92px;width:17px;height:46px;background:linear-gradient(90deg,#455b6b,#96abb5 48%,#263e51);transform:skewX(-11deg)}.support.s1{left:20%}.support.s2{right:17%}
+    .motor-body{position:absolute;left:0;top:65px;width:73px;height:54px;border:3px solid #6e8392;border-radius:12px;background:repeating-linear-gradient(90deg,#253c4c 0 7px,#728693 7px 11px);box-shadow:0 7px 12px #000a;z-index:3}.motor-body:after{content:"";position:absolute;top:18px;right:-22px;width:20px;height:13px;background:#899da7}
+    .product{position:absolute;left:-35px;top:-5px;width:51px;height:41px;border-radius:4px;background:linear-gradient(125deg,#9ecfc5,#538c88 55%,#286066);border:1px solid #b0ead8;box-shadow:0 9px 17px #0008,inset -7px -7px 0 #204c5177;z-index:4;opacity:0;transform:translateX(0)}
+    .product:before{content:"";position:absolute;left:7px;top:5px;width:10px;height:21px;border-left:1px solid #c7f6e4a8;border-right:1px solid #c7f6e4a8}
+    .is-running .product{animation:box-move 7s linear infinite;opacity:1}.is-running .product.p2{animation-delay:-3.5s}
+    @keyframes box-move{0%{transform:translateX(0);opacity:0}5%{opacity:1}92%{opacity:1}100%{transform:translateX(min(66vw,620px));opacity:0}}
+    .floor-label{position:absolute;bottom:13px;right:19px;color:#638397;font-size:10px;letter-spacing:.12em}
+    .process-footer{padding:0 23px 22px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+    .data-legend{font-size:11px;color:#87a5bc;display:flex;align-items:center;gap:8px}.data-legend span{display:inline-block;width:8px;height:8px;border-radius:50%;background:#718fa9}.data-legend.active span{background:var(--mint);box-shadow:0 0 13px var(--mint)}
+    .side-stack{display:grid;grid-template-rows:auto auto;gap:17px}
+    .tower-summary{padding:0 24px 22px}.state-row{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #2940567f;padding:18px 0}.state-row:last-child{border-bottom:0}.state-name{display:flex;align-items:center;gap:11px;color:#b6ccdc;font-size:12px}.state-circle{height:10px;width:10px;border-radius:50%;background:#3c5366;border:1px solid #657b8d}.state-circle.on.green{background:#38e9b0;box-shadow:0 0 12px #38e9b0}.state-circle.on.yellow{background:#ffcd64;box-shadow:0 0 12px #ffcd64}.state-circle.on.red{background:#ff6078;box-shadow:0 0 12px #ff6078}
+    .row-value{color:#e0ecf5;font-size:11px;font-weight:750;letter-spacing:.12em}
+    .uptime-panel{padding:0 24px 23px}.downtime-total{display:flex;align-items:baseline;gap:9px;margin:18px 0 12px}.downtime-total strong{font-size:35px;letter-spacing:-.06em;font-variant-numeric:tabular-nums}.downtime-total span{color:#91a9bf;font-size:12px}.bar-track{height:9px;border:1px solid #34506b;background:#0b1522;border-radius:10px;overflow:hidden}.bar-fill{height:100%;background:linear-gradient(90deg,#30c4b3,#ffcd64,#ff7594);width:0%;transition:width .3s}.bar-range{display:flex;justify-content:space-between;color:#7593aa;font-size:10px;margin-top:10px}
+    .bottom-grid{display:grid;grid-template-columns:1.65fr .95fr;gap:17px;margin-top:17px}
+    .events{padding:3px 23px 23px}.event{display:grid;grid-template-columns:13px 1fr auto;align-items:center;gap:13px;padding:14px 0;border-bottom:1px solid #2b40526f;font-size:12px}.event:last-child{border-bottom:0}.event-marker{height:8px;width:8px;border-radius:2px;background:#66b4e3;transform:rotate(45deg)}.event-marker.warn{background:#ff9965}.event-marker.good{background:#44e3b4}.event-detail{font-weight:650}.event small{display:block;margin-top:4px;font-weight:400;color:#7795ae}.event time{font-size:10px;color:#829ab1;font-variant-numeric:tabular-nums}
+    .future{padding:18px 24px 23px}.future h3{margin:0 0 10px;font-size:18px}.future p{margin:0;color:#92a9c1;font-size:12px;line-height:1.7}.future-line{margin-top:18px;padding:12px;background:#0b1b2a;border:1px dashed #36566b;border-radius:10px;display:flex;align-items:center;gap:12px;font-size:11px;color:#97b7cc}.future-line b{font-size:18px;color:#5edbc6}
+    .config-bar{margin-top:18px;padding:15px 19px;display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap}.config-bar label{font-size:11px;color:#9fb6c8;display:block;margin-bottom:7px;letter-spacing:.07em;font-weight:650}.config-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}input{min-width:min(350px,80vw);width:330px;color:#d5ecf9;background:#081725;border:1px solid #315064;border-radius:7px;padding:11px 12px;outline:0;font-family:Consolas,monospace;font-size:12px}input:focus{border-color:var(--mint)}
+    .btn{border:1px solid #3c5b6a;background:#163649;color:#d1f3ec;padding:10px 15px;border-radius:8px;font-size:12px;font-weight:750;transition:background .2s}.btn:hover{background:#24536b}.btn.primary{background:#32d4ad;border-color:#27d2aa;color:#081d22}.btn.primary:hover{background:#74e6cc}.btn.demo-active{background:#29446d;color:#c7e3ff;border-color:#6887b8}
+    .config-note{color:#7b9bb4;font-size:10px;line-height:1.5}.footer{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;color:#718fa4;font-size:11px;margin-top:19px;gap:8px}.footer b{color:#a4b9ca}
+    .empty-events{font-size:12px;color:#7e9ab0;padding:22px 0}.noscript-note{margin-top:14px;padding:12px 14px;border:1px solid #36566b;border-radius:10px;background:#0e1d30;color:#b8d1e5;font-size:12px}
+    @media(max-width:1120px){.app{padding:20px}.main-grid,.bottom-grid{grid-template-columns:minmax(0,1fr)}.line-panel{min-height:500px}.stage{height:415px}.side-stack{grid-template-columns:1fr 1fr;grid-template-rows:auto}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.stage-guide{max-width:38%}}
+    @media(max-width:660px){.app{padding:16px}.brand strong{letter-spacing:.09em}.topbar{align-items:flex-start}.top-chip{display:none}.dashboard-heading{align-items:flex-start}.section-note{display:none}.metrics{gap:10px}.metric{min-height:123px;padding:17px 15px}.metric-value{font-size:23px}.metric-caption{font-size:10px}.stage{height:350px;margin:12px}.tower-unit{transform:scale(.78);transform-origin:top right;right:5%;top:37px}.stage-guide{font-size:10px;left:13px;top:58px;max-width:55%}.stage-guide b{font-size:12px}.machine-visual{left:5%;right:4%;bottom:30px;transform:scale(.93);transform-origin:bottom left}.side-stack{grid-template-columns:minmax(0,1fr)}.panel-head{padding:18px 18px 0}.process-footer{padding:0 18px 18px}.config-bar{align-items:flex-start}.config-bar>div{width:100%;min-width:0}.config-controls input{min-width:0;width:100%}.footer{font-size:10px}}
+    @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to dashboard</a>
+  <main id="main-content" class="app">
+    <header class="topbar">
+      <div class="brand"><div class="emblem" aria-hidden="true">◈</div><div><strong>OT // MONITOR</strong><small>SHRDC · MACHINE TEAM 08</small></div></div>
+      <div class="topright"><div class="top-chip">SIEMENS <b style="color:#dfedf7">S7–1200</b></div><div id="connectionPill" class="status-pill" role="status" aria-live="polite"><i class="dot" aria-hidden="true"></i><b id="connectionLabel">CONNECTING</b></div></div>
+    </header>
+    <noscript><div class="noscript-note">JavaScript is disabled. Enable JavaScript to connect to a local Node-RED WebSocket bridge or run the interactive demo telemetry preview.</div></noscript>
+    <div class="dashboard-heading">
+      <div><div class="eyebrow">Industrial telemetry / live environment</div><h1>Plant <span>Overview.</span></h1><div class="subhead">Real-time conveyor status, tower lights and machine stop analytics.</div></div>
+      <div class="section-note">LAST PLC UPDATE<br/><strong id="lastUpdate">Awaiting telemetry</strong></div>
+    </div>
+
+    <section class="metrics" aria-label="Live plant metrics">
+      <article class="card metric"><div class="metric-title">Machine condition</div><div id="metricMachine" class="metric-value neutral">—</div><div id="metricMachineSub" class="metric-caption">Waiting for PLC</div></article>
+      <article class="card metric"><div class="metric-title">Conveyor drive</div><div id="metricConveyor" class="metric-value neutral">—</div><div class="metric-caption">K1 · Motor operation</div></article>
+      <article class="card metric"><div class="metric-title">Stop count</div><div id="metricCount" class="metric-value neutral">—</div><div class="metric-caption">Red light activation events</div></article>
+      <article class="card metric"><div class="metric-title">Total stop duration</div><div id="metricDuration" class="metric-value neutral">—</div><div class="metric-caption">Accumulated since last reset</div></article>
+    </section>
+
+    <section class="main-grid">
+      <article class="card line-panel">
+        <div class="panel-head"><div><div class="overline">01 / LIVE PROCESS VIEW</div><h2>Conveyor &amp; Signal Tower</h2></div><span id="stageBadge" class="small-label">WAITING FOR DATA</span></div>
+        <div id="stage" class="stage" role="img" aria-label="Industrial conveyor belt with tower light above it. Animation runs when K1 is true.">
+          <div class="stage-tag">Conveyor line / Zone A</div>
+          <div class="stage-guide"><b id="visualStatus">No live status yet</b><span id="visualDesc">Connect Node-RED to view the machine.</span></div>
+          <div class="tower-unit">
+            <div class="tower-cap"></div><div class="tower-body"><div id="bulbRed" class="lamp red" title="TL1 RED"></div><div id="bulbYellow" class="lamp yellow" title="TL2 YELLOW"></div><div id="bulbGreen" class="lamp green" title="TL3 GREEN"></div></div><div class="tower-post"></div><div class="tower-base"></div><div class="tower-caption">TL1 / TL2 / TL3</div>
+          </div>
+          <div class="machine-visual"><div class="belt-shadow"></div><div class="conveyor-top"><div class="belt-surface"></div></div><div class="product p1"></div><div class="product p2"></div><div class="motor-body"></div><div class="belt-rail"></div><div class="roller r1"></div><div class="roller r2"></div><div class="roller r3"></div><div class="roller r4"></div><div class="support s1"></div><div class="support s2"></div></div>
+          <div class="floor-label">RENDERED PROCESS VISUAL · NOT A CAMERA FEED</div>
+        </div>
+        <div class="process-footer"><div id="motorLegend" class="data-legend"><span></span><b id="motorLegendText">Motor status unknown</b></div><div class="data-legend">MOTION SYNCHRONISED TO K1</div></div>
+      </article>
+      <div class="side-stack">
+        <article class="card">
+          <div class="panel-head"><div><div class="overline">02 / FIELD SIGNALS</div><h2>Tower Light Status</h2></div><span class="small-label">DIGITAL I/O</span></div>
+          <div class="tower-summary">
+            <div class="state-row"><span class="state-name"><i id="lightDotRed" class="state-circle red"></i> TL1 · Red</span><span id="labelRed" class="row-value">UNKNOWN</span></div>
+            <div class="state-row"><span class="state-name"><i id="lightDotYellow" class="state-circle yellow"></i> TL2 · Yellow</span><span id="labelYellow" class="row-value">UNKNOWN</span></div>
+            <div class="state-row"><span class="state-name"><i id="lightDotGreen" class="state-circle green"></i> TL3 · Green</span><span id="labelGreen" class="row-value">UNKNOWN</span></div>
+          </div>
+        </article>
+        <article class="card">
+          <div class="panel-head"><div><div class="overline">03 / MACHINE STOP ANALYTICS</div><h2>Downtime Monitor</h2></div><span class="small-label">LIVE</span></div>
+          <div class="uptime-panel"><div class="downtime-total"><strong id="stopTimeLarge">—</strong><span>seconds</span></div><div class="bar-track"><div id="stopBar" class="bar-fill"></div></div><div class="bar-range"><span>0 sec</span><span>100 sec reference</span></div><div style="margin-top:17px;color:#9bb4c6;font-size:12px;line-height:1.7" id="stopDetail">Waiting for counter data.</div></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="bottom-grid">
+      <article class="card"><div class="panel-head"><div><div class="overline">04 / SESSION EVENTS</div><h2>Live Activity Feed</h2></div><span class="small-label">THIS BROWSER ONLY</span></div><div class="events" id="events"><div class="empty-events">Activity will appear when PLC signals change.</div></div></article>
+      <article class="card"><div class="panel-head"><div><div class="overline">05 / EXPANSION</div><h2>Historical Intelligence</h2></div><span class="small-label">PHASE 2</span></div><div class="future"><h3>Historian-ready.</h3><p>Planned expansion connects MariaDB through a read-only Node-RED API for shift reports, filterable dates, downtime trends and downloadable history. This version displays live telemetry only.</p><div class="future-line"><b>▤</b><span>MariaDB integration not connected yet.<br/>No historical records are shown or invented.</span></div></div></article>
+    </section>
+
+    <section class="card config-bar" aria-label="WebSocket connection controls">
+      <div><label for="endpoint">NODE-RED WEBSOCKET ENDPOINT</label><div class="config-controls"><input id="endpoint" value="ws://localhost:1880/ot-live" spellcheck="false" aria-label="WebSocket URL"/><button type="button" class="btn primary" id="connectBtn">Connect</button><button type="button" class="btn" id="demoBtn" title="Preview visuals using explicitly labelled sample data">Preview demo</button></div></div>
+      <div class="config-note">Read-only monitoring · Local lab network only.<br/>Replace localhost with your lab Node-RED host IP when connected to an authorised PLC network.</div>
+    </section>
+    <footer class="footer"><span>OT MONITOR / MACHINE TEAM 08 · WEB EDITION 1.0</span><span>Telemetry: <b id="footerStatus">not connected</b> · Last received: <b id="footerTime">—</b></span></footer>
+  </main>
+  <script>
+  (() => {
+    const $ = id => document.getElementById(id);
+    const endpointInput = $('endpoint'), liveEvents = [], maxEvents = 7;
+    let socket = null, reconnectTimer = null, demoTimer = null, demo = false, reconnectEnabled = true;
+    let latest = null, previous = null, lastReceivedAt = 0;
+    const formatClock = t => new Date(t).toLocaleTimeString('en-MY',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+    const num = (n,f=0) => Number.isFinite(Number(n)) ? Number(n).toFixed(f) : '—';
+    function connection(status){
+      const p=$('connectionPill'), l=$('connectionLabel'); p.className='status-pill';
+      if(status==='connected'){p.classList.add('connected');l.textContent='LIVE · CONNECTED';}
+      else if(status==='demo'){p.classList.add('demo');l.textContent='DEMO DATA';}
+      else if(status==='stale'){l.textContent='PLC DATA STALE';}
+      else if(status==='connecting'){l.textContent='CONNECTING';}
+      else {l.textContent='DISCONNECTED';}
+    }
+    function addEvent(title,detail,kind='normal'){
+      liveEvents.unshift({title,detail,kind,time:Date.now()}); liveEvents.splice(maxEvents);
+      const wrap=$('events');wrap.replaceChildren();
+      liveEvents.forEach(event=>{const row=document.createElement('div');row.className='event';const dot=document.createElement('i');dot.className='event-marker'+(event.kind==='warn'?' warn':event.kind==='good'?' good':'');const text=document.createElement('div');text.className='event-detail';text.textContent=event.title;const sub=document.createElement('small');sub.textContent=event.detail;text.appendChild(sub);const when=document.createElement('time');when.textContent=formatClock(event.time);row.append(dot,text,when);wrap.appendChild(row);});
+    }
+    function parse(data){
+      if(typeof data==='string'){try{data=JSON.parse(data);}catch{return null;}}
+      if(!data || typeof data!=='object')return null;
+      if(data.type==='plant_status')return data;
+      // Fallback for a raw PLC message in case the Node-RED formatter has not been inserted yet.
+      if(Object.prototype.hasOwnProperty.call(data,'K1 - Small Fan / Motor Operation')){
+        return {type:'plant_status',timestamp:new Date().toISOString(),sourceAgeMs:0,
+          lights:{red:data['TL1 - RED']===true,yellow:data['TL2 - YELLOW']===true,green:data['TL3 - GREEN']===true},
+          conveyorRunning:data['K1 - Small Fan / Motor Operation']===true,stopCount:null,stopDurationMs:null,stopActive:data['TL1 - RED']===true};
+      }
+      return null;
+    }
+    function recordDifferences(d,sourceLabel='PLC'){
+      if(!previous){addEvent(demo?'Demo telemetry loaded':'Telemetry received',demo?'Simulated PLC state active':'Initial PLC state loaded','good');previous=d;return;}
+      if(Boolean(d.conveyorRunning)!==Boolean(previous.conveyorRunning))addEvent(d.conveyorRunning?'Conveyor started':'Conveyor stopped',`${sourceLabel} K1 motor signal changed`,d.conveyorRunning?'good':'warn');
+      ['red','yellow','green'].forEach(key=>{if(Boolean(d.lights?.[key])!==Boolean(previous.lights?.[key]))addEvent(`${key[0].toUpperCase()+key.slice(1)} tower light ${d.lights?.[key]?'ON':'OFF'}`,`${sourceLabel} digital output updated`,key==='red'?'warn':'normal');});
+      if(Number.isFinite(d.stopCount)&&Number.isFinite(previous.stopCount)&&Number(d.stopCount)!==Number(previous.stopCount))addEvent('Stop counter updated',`Count: ${d.stopCount}`,'warn');
+      previous=d;
+    }
+    function render(d){
+      if(!d)return;latest=d;
+      const stale=!demo && (Number(d.sourceAgeMs)>10000 || !lastReceivedAt || Date.now()-lastReceivedAt>10000);
+      const good=!stale;
+      const machineOn=!d.lights?.red, running=Boolean(d.conveyorRunning), duration=Number(d.stopDurationMs), validDuration=d.stopDurationMs!==null&&d.stopDurationMs!==undefined&&Number.isFinite(duration), stops=Number(d.stopCount), validStops=d.stopCount!==null&&d.stopCount!==undefined&&Number.isFinite(stops);
+      $('metricMachine').textContent=good?(machineOn?'MACHINE ON':'MACHINE OFF'):'NO DATA';
+      $('metricMachine').className='metric-value '+(good?(machineOn?'good':'warn'):'neutral');
+      $('metricMachineSub').textContent=good?(demo?'Simulated TL1 red-light signal':'Based on TL1 red-light signal'):'Waiting for fresh PLC telemetry';
+      $('metricConveyor').textContent=good?(running?'RUNNING':'STOPPED'):'—';
+      $('metricConveyor').className='metric-value '+(good?(running?'good':'neutral'):'neutral');
+      $('metricCount').textContent=validStops?String(stops):'—';
+      $('metricDuration').textContent=validDuration?`${(duration/1000).toFixed(2)} s`:'—';
+      $('stage').classList.toggle('is-running',good&&running);
+      $('visualStatus').textContent=!good?'Awaiting fresh PLC data':running?'Conveyor running':'Conveyor stopped';
+      $('visualDesc').textContent=!good?'Check the Node-RED message source.':running?'Motor K1 is active. Belt animation is moving.':'Motor K1 is off. The conveyor is stationary.';
+      $('stageBadge').textContent=!good?'AWAITING LIVE DATA':running?'ACTIVE · K1 ON':'IDLE · K1 OFF';
+      $('motorLegend').classList.toggle('active',good&&running); $('motorLegendText').textContent=!good?'Motor status unavailable':running?'Motor K1 energised':'Motor K1 de-energised';
+      ['red','yellow','green'].forEach(color=>{const capital=color[0].toUpperCase()+color.slice(1);const isOn=good&&Boolean(d.lights?.[color]);$('bulb'+capital).classList.toggle('on',isOn);$('lightDot'+capital).classList.toggle('on',isOn);$('label'+capital).textContent=!good?'UNKNOWN':isOn?'ON':'OFF';});
+      $('stopTimeLarge').textContent=validDuration?num(duration/1000,2):'—';
+      $('stopBar').style.width=validDuration?`${Math.min(100,Math.max(0,duration/100000*100))}%`:'0%';
+      $('stopDetail').textContent=!validDuration?'Stop duration metrics not available yet.':(d.stopActive?'Red light is active. Current stop time is being added live.':(demo?'Illustrative stop duration from demo mode.':'Accumulated stop duration from your existing Node-RED function.'));
+      const ts=d.sourceLastSeen||d.timestamp;$('lastUpdate').textContent=ts?formatClock(ts):'Awaiting telemetry';
+      $('footerTime').textContent=ts?formatClock(ts):'—';
+      $('footerStatus').textContent=demo?'demo preview':stale?'stale':(!socket||socket.readyState!==WebSocket.OPEN?'disconnected':'receiving live data');
+      if(!demo)connection(!socket||socket.readyState!==WebSocket.OPEN?'disconnected':stale?'stale':'connected');
+    }
+    function receive(input){const data=parse(input);if(!data)return;lastReceivedAt=Date.now();if(!demo)recordDifferences(data,'PLC');render(data);}
+    function disconnect(){reconnectEnabled=false;clearTimeout(reconnectTimer);if(socket){socket.onclose=null;socket.onerror=null;socket.onmessage=null;socket.close();socket=null;}}
+    function connect(){
+      disableDemo();disconnect();reconnectEnabled=true;const url=endpointInput.value.trim();if(!/^wss?:\/\//.test(url)){addEvent('Invalid WebSocket address','Use ws:// or wss://','warn');return;}
+      if(window.location.protocol==='https:' && url.startsWith('ws://')){
+        connection('disconnected');
+        addEvent('Insecure WebSocket blocked on HTTPS','Use wss:// on HTTPS hosts or run locally via node server.js','warn');
+        return;
+      }
+      connection('connecting'); try{socket=new WebSocket(url);}catch{connection('disconnected');return;}
+      socket.onopen=()=>{connection('connected');addEvent('WebSocket connected',url,'good');};
+      socket.onmessage=ev=>receive(ev.data);
+      socket.onclose=()=>{if(demo)return;connection('disconnected');addEvent('WebSocket disconnected','Automatic reconnect is enabled','warn');if(reconnectEnabled)reconnectTimer=setTimeout(connect,3500);};
+      socket.onerror=()=>{};
+    }
+    function disableDemo(){if(demoTimer){clearInterval(demoTimer);demoTimer=null;}demo=false;$('demoBtn').classList.remove('demo-active');$('demoBtn').textContent='Preview demo';}
+    function startDemo(){
+      disconnect();demo=true;connection('demo');$('demoBtn').classList.add('demo-active');$('demoBtn').textContent='Exit demo';previous=null;let n=0;
+      addEvent('Demo mode started','Illustrative values, not live PLC data');
+      const tick=()=>{
+        const red=n%8>=5, yellow=n%8===4, green=n%8<4;
+        const d={type:'plant_status',timestamp:new Date().toISOString(),sourceAgeMs:0,lights:{red,yellow,green},conveyorRunning:green,stopCount:Math.floor(n/8)+2,stopDurationMs:11073+(red?(n%8-4)*1000:0),stopActive:red};
+        lastReceivedAt=Date.now();
+        recordDifferences(d,'Demo');
+        render(d);
+        connection('demo');
+        n++;
+      };
+      tick();
+      demoTimer=setInterval(tick,1500);
+    }
+    $('connectBtn').addEventListener('click',connect);
+    endpointInput.addEventListener('keydown',e=>{if(e.key==='Enter')connect();});
+    $('demoBtn').addEventListener('click',()=>demo?(disableDemo(),connect()):startDemo());
+    setInterval(()=>{if(!demo&&latest)render(latest)},1100);
+
+    const params=new URLSearchParams(window.location.search);
+    const shouldAutoDemo=params.get('demo')==='1' || (window.location.protocol==='https:' && params.get('live')!=='1');
+    if(shouldAutoDemo){startDemo();} else {connect();}
+  })();
+  </script>
+</body>
+</html>

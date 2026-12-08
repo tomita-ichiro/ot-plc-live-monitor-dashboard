@@ -1,0 +1,64 @@
+[
+  {
+    "id": "f508fe281a62a201",
+    "type": "function",
+    "z": "ot-monitor-flow",
+    "name": "OT Website | Build Live Status",
+    "func": "// OT Website - Format Live Telemetry\n// Place this Function node on the SAME Node-RED tab as your stop-counter Function node\n// so shared flow context keys (counterStop, startTime, durationMs) stay synchronized.\n// Inputs: raw MQTT PLC status JSON object OR 1-second Inject heartbeat.\n// Output: JSON string to a WebSocket Out node listening on /ot-live.\n\nconst now = Date.now();\nlet raw = msg.payload;\n\nif (typeof raw === 'string') {\n    try { raw = JSON.parse(raw); } catch (e) { raw = null; }\n}\n\nif (raw && typeof raw === 'object' &&\n    Object.prototype.hasOwnProperty.call(raw, 'K1 - Small Fan / Motor Operation')) {\n    flow.set('ot_web_latest_plc', raw);\n    flow.set('ot_web_last_received', now);\n}\n\nconst plc = flow.get('ot_web_latest_plc');\nconst lastSeen = flow.get('ot_web_last_received');\nif (!plc || !lastSeen) return null; // Do not publish invented telemetry values.\n\nconst red = plc['TL1 - RED'] === true;\nconst previousDurationMs = Number(flow.get('durationMs') || 0);\nconst activeStopStart = flow.get('startTime');\nconst activeStopMs = red && activeStopStart != null\n    ? Math.max(0, now - Number(activeStopStart))\n    : 0;\nconst durationMs = previousDurationMs + activeStopMs;\n\nmsg.payload = JSON.stringify({\n    type: 'plant_status',\n    timestamp: new Date(now).toISOString(),\n    sourceLastSeen: new Date(lastSeen).toISOString(),\n    sourceAgeMs: now - lastSeen,\n    lights: {\n        red,\n        yellow: plc['TL2 - YELLOW'] === true,\n        green: plc['TL3 - GREEN'] === true\n    },\n    conveyorRunning: plc['K1 - Small Fan / Motor Operation'] === true,\n    machineRunning: !red,\n    stopActive: red,\n    stopCount: Number(flow.get('counterStop') || 0),\n    stopDurationMs: durationMs,\n    stopDurationSeconds: Number((durationMs / 1000).toFixed(2))\n});\nreturn msg;\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1490,
+    "y": 410,
+    "wires": [
+      [
+        "f508fe281a62a202"
+      ]
+    ]
+  },
+  {
+    "id": "f508fe281a62a202",
+    "type": "websocket out",
+    "z": "ot-monitor-flow",
+    "name": "OT Website | WebSocket Out",
+    "server": "f508fe281a62a204",
+    "client": "",
+    "x": 1790,
+    "y": 410,
+    "wires": []
+  },
+  {
+    "id": "f508fe281a62a203",
+    "type": "inject",
+    "z": "ot-monitor-flow",
+    "name": "OT Website | 1s heartbeat",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "1",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 0.5,
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 1170,
+    "y": 450,
+    "wires": [
+      [
+        "f508fe281a62a201"
+      ]
+    ]
+  },
+  {
+    "id": "f508fe281a62a204",
+    "type": "websocket-listener",
+    "path": "/ot-live",
+    "wholemsg": "false"
+  }
+]
